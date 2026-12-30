@@ -127,7 +127,8 @@ class Reason:
     contribution: float
 
     def __str__(self) -> str:
-        if pd.isna(self.value):  # type: ignore[call-overload]
+        # Through a Series: pandas-stubs versions disagree on whether pd.isna takes `object`.
+        if pd.Series([self.value]).isna().iat[0]:
             shown = "not reported"
         elif isinstance(self.value, float | int):
             shown = f"{self.value:,.2f}".rstrip("0").rstrip(".")
@@ -159,10 +160,12 @@ def _goes_left(column: FloatArray, node: np.void, bitsets: npt.NDArray[np.uint32
     missing = np.isnan(column)
     if node["is_categorical"]:
         codes = np.where(missing, 0, column).astype(np.int64)
-        words = bitsets[node["bitset_idx"]]
+        # Structured-array fields and integer-indexed rows are untyped (Any) to numpy;
+        # naming their types keeps mypy checking the routing arithmetic.
+        words: npt.NDArray[np.uint32] = bitsets[int(node["bitset_idx"])]
         decided = ((words[codes // 32] >> (codes % 32).astype(np.uint32)) & 1).astype(bool)
     else:
-        decided = column <= node["num_threshold"]
+        decided = column <= float(node["num_threshold"])
     return np.where(missing, bool(node["missing_go_to_left"]), decided)
 
 

@@ -142,7 +142,8 @@ def test_a_monetary_amount_is_explained_on_its_original_feature(
     mean, scale = float(scaler.mean_[i]), float(scaler.scale_[i])
 
     def standardised(amounts: pd.Series) -> npt.NDArray[np.float64]:
-        return (np.log1p(amounts.to_numpy(dtype=np.float64)) - mean) / scale
+        values: npt.NDArray[np.float64] = amounts.to_numpy(dtype=np.float64)
+        return (np.log1p(values) - mean) / scale
 
     centre = standardised(split.train["annual_inc"]).mean()
     expected = _coef(baseline)["annual_inc"] * (standardised(loans["annual_inc"]) - centre)

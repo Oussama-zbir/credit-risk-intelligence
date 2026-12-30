@@ -130,7 +130,8 @@ def psi(expected: pd.Series, actual: pd.Series) -> pd.Series:
     """Per-bin PSI terms; their sum is the index. Bins empty on both sides contribute 0."""
     e = expected.clip(lower=SHARE_FLOOR)
     a = actual.clip(lower=SHARE_FLOOR)
-    terms = (a - e) * np.log(a / e)
+    # numpy types a ufunc applied to a Series as Any; the result is a Series.
+    terms: pd.Series = (a - e) * np.log(a / e)
     return terms.where((expected > 0) | (actual > 0), 0.0)
 
 
