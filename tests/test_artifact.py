@@ -28,6 +28,7 @@ from credit_risk.models.boosting import FittedBooster, fit_booster
 from credit_risk.models.calibration import Method
 from credit_risk.models.explain import Reason, explain, reason_codes
 from credit_risk.models.metrics import Scores, score
+from credit_risk.models.regularization import inverse_strength
 
 BOOSTER_PROVENANCE = Provenance(
     data_sha256="ab" * 32,
@@ -316,7 +317,7 @@ def test_logistic_regression_manifest_records_only_its_own_parameters(
     details = loaded.manifest.model
     assert isinstance(details, LogisticRegressionDetails)
     regression = baseline.pipeline.named_steps["model"]
-    assert details.regularization_c == regression.C
+    assert details.regularization_c == inverse_strength(regression) == 1.0
     assert details.intercept == pytest.approx(regression.intercept_[0])
     assert details.inputs == len(baseline.coefficients())
     assert details.train_default_rate == baseline.train_default_rate

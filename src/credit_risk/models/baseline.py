@@ -36,13 +36,13 @@ import numpy.typing as npt
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 from credit_risk.data.features import CATEGORICAL_FEATURES
 from credit_risk.data.target import TARGET
 from credit_risk.models.degenerate import active_features
+from credit_risk.models.regularization import logistic_regression
 
 MONETARY: Final = frozenset({"loan_amnt", "annual_inc", "revol_bal", "installment"})
 MIN_CATEGORY_SHARE: Final = 0.005
@@ -95,7 +95,7 @@ def build_baseline(features: Sequence[str], *, c: float = 1.0) -> Pipeline:
         ],
         verbose_feature_names_out=False,
     )
-    model = LogisticRegression(C=c, max_iter=2000)
+    model = logistic_regression(c, max_iter=2000)
     return Pipeline([("columns", columns), ("model", model)])
 
 

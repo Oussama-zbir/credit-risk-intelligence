@@ -23,6 +23,7 @@ the test window.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
@@ -31,6 +32,8 @@ import numpy as np
 import numpy.typing as npt
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
+
+from credit_risk.models.regularization import logistic_regression
 
 # A PD of exactly 0 or 1 is not a credible price; isotonic steps can produce both.
 PD_FLOOR: Final = 1e-4
@@ -77,7 +80,7 @@ def fit_calibrator(raw: npt.ArrayLike, y_true: npt.ArrayLike, method: Method) ->
 
     mapping: LogisticRegression | IsotonicRegression
     if method is Method.PLATT:
-        mapping = LogisticRegression(C=np.inf).fit(_logit(p), y)
+        mapping = logistic_regression(math.inf).fit(_logit(p), y)
         if mapping.coef_[0, 0] <= 0:
             # Higher raw risk would map to a lower PD: the model ranks backwards
             # on this slice, and calibrating would hide it rather than fix it.

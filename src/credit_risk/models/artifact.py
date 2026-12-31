@@ -65,6 +65,7 @@ from credit_risk.models.boosting import FittedBooster
 from credit_risk.models.calibration import Method
 from credit_risk.models.explain import Explanation, explain
 from credit_risk.models.metrics import Scores
+from credit_risk.models.regularization import inverse_strength
 
 # 1: booster only. 2: model family recorded, logistic regression supported.
 # 3: the logistic regression carries its training input means for explanations;
@@ -156,7 +157,7 @@ def _details(model: FittedModel, sample: pd.DataFrame) -> ModelDetails:
         regression = model.pipeline.named_steps["model"]
         return LogisticRegressionDetails(
             family=ModelFamily.LOGISTIC_REGRESSION,
-            regularization_c=float(regression.C),
+            regularization_c=inverse_strength(regression),
             intercept=float(regression.intercept_[0]),
             inputs=int(regression.coef_.shape[1]),
             train_default_rate=model.train_default_rate,
