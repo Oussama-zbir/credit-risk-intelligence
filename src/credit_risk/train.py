@@ -15,6 +15,11 @@ recalibrated. The booster is fitted on the training window minus its latest
 `--calibration-months`, which the calibrator is fitted on instead — so the
 booster sees fewer loans than the baseline, and has to win anyway.
 
+The baseline and the calibrated booster are then compared head to head on
+the test window with a paired bootstrap (`models/compare.py`): the
+difference in AUC, Brier score and log loss, with a 95% interval, so a small
+lead can be told apart from test-sample noise.
+
 The calibrated booster is then explained on a sample of the test window:
 mean absolute TreeSHAP contribution per feature, and the reason codes behind
 the riskiest applicant-only scores.
@@ -52,6 +57,7 @@ from credit_risk.models.artifact import FittedModel, ModelFamily, Provenance, sa
 from credit_risk.models.baseline import FittedBaseline, fit_baseline
 from credit_risk.models.boosting import FittedBooster, fit_booster
 from credit_risk.models.calibration import Method
+from credit_risk.models.compare import REPLICATES, Difference, paired_bootstrap
 from credit_risk.models.explain import Explanation, explain, reason_codes
 from credit_risk.models.metrics import ReliabilityBin, Scores, reliability, score
 from credit_risk.prepare import sha256
@@ -84,6 +90,7 @@ class Comparison:
     baseline: FittedBaseline
     booster: FittedBooster
     evaluations: tuple[Evaluation, ...]
+    paired: tuple[Difference, ...]  # logistic regression minus calibrated booster, test window
     explained: pd.DataFrame  # test-window sample the explanation covers
     explanation: Explanation
 
@@ -104,6 +111,7 @@ def evaluate(
     *,
     calibration_months: int = CALIBRATION_MONTHS,
     method: Method = Method.PLATT,
+    replicates: int = REPLICATES,
 ) -> list[Comparison]:
     fitting, calibration = hold_out_latest(
         split.train, split.train_window, months=calibration_months
@@ -135,6 +143,12 @@ def evaluate(
                     evaluation("logistic regression", baseline.predict_pd),
                     evaluation("gradient boosting, raw", booster.raw_pd),
                     evaluation(f"gradient boosting + {method}", booster.predict_pd),
+                ),
+                paired=paired_bootstrap(
+                    split.test[TARGET],
+                    baseline.predict_pd(split.test),
+                    booster.predict_pd(split.test),
+                    replicates=replicates,
                 ),
                 explained=explained,
                 explanation=explain(booster, explained),
@@ -176,6 +190,31 @@ def _left_out(results: list[Comparison]) -> list[str]:
     ]
 
 
+def _paired(results: list[Comparison]) -> list[str]:
+    lines = [
+        "",
+        "## Head to head on the test window",
+        "",
+        "Logistic regression minus the calibrated booster on the same test loans, with a "
+        "95% paired-bootstrap interval (test loans redrawn with replacement, both models "
+        "scored on each redraw). The interval covers test-sample noise only: not the "
+        "variance of fitting either model, nor the change to a later window.",
+        "",
+        "| features | metric | logistic regression | calibrated booster | difference "
+        "| 95% interval | favours |",
+        "|" + " --- |" * 7,
+    ]
+    names = {"a better": "logistic regression", "b better": "calibrated booster"}
+    for result in results:
+        for d in result.paired:
+            lines.append(
+                f"| {result.features} | {d.metric} | {d.a:.4f} | {d.b:.4f} "
+                f"| {d.estimate:+.4f} | {d.low:+.4f} to {d.high:+.4f} "
+                f"| {names.get(d.verdict, d.verdict)} |"
+            )
+    return lines
+
+
 def render(split: OutOfTimeSplit, results: list[Comparison], *, calibration_months: int) -> str:
     lines = [
         "# Out-of-time model comparison",
@@ -203,6 +242,7 @@ def render(split: OutOfTimeSplit, results: list[Comparison], *, calibration_mont
                     f"| {s.calibration_error:.2%} |"
                 )
     lines += _left_out(results)
+    lines += _paired(results)
     applicant = results[0]
     lines += [
         "",

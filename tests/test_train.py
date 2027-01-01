@@ -72,6 +72,28 @@ def test_platt_recalibrates_without_reordering_the_booster(results: list[Compari
     assert platt.test.auc == pytest.approx(raw.test.auc)
 
 
+def test_report_compares_baseline_and_calibrated_booster_head_to_head(
+    split: OutOfTimeSplit, results: list[Comparison]
+) -> None:
+    for result in results:
+        baseline, _, calibrated = result.evaluations
+        auc, brier, loss = result.paired
+        # Point estimates are the same test scores the main table reports.
+        assert (auc.a, auc.b) == pytest.approx((baseline.test.auc, calibrated.test.auc))
+        assert (brier.a, brier.b) == pytest.approx((baseline.test.brier, calibrated.test.brier))
+        assert (loss.a, loss.b) == pytest.approx((baseline.test.log_loss, calibrated.test.log_loss))
+
+    report = render(split, results, calibration_months=6)
+    section = report.split("## Head to head on the test window\n")[1].split("\n## ")[0]
+    rows = [line for line in section.splitlines() if line.startswith("| applicant")]
+    assert len(rows) == 6  # three metrics per feature set
+    auc = results[0].paired[0]
+    assert (
+        f"| applicant | AUC | {auc.a:.4f} | {auc.b:.4f} | {auc.estimate:+.4f} "
+        f"| {auc.low:+.4f} to {auc.high:+.4f} |"
+    ) in section
+
+
 def test_calibration_months_and_method_are_configurable(split: OutOfTimeSplit) -> None:
     applicant, _ = evaluate(split, calibration_months=12, method=Method.ISOTONIC)
     assert applicant.evaluations[2].model == "gradient boosting + isotonic"

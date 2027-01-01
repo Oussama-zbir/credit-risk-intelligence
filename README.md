@@ -26,12 +26,13 @@ below are from that run, not from a sample.
 | **Out-of-time validation** | Train on earlier vintages, test on a strictly later window. The champion was chosen on 2012 and frozen before 2013 was scored. |
 | **Baseline before model** | A regularised logistic regression with every preprocessing statistic fitted on train only, against a monotone-constrained gradient booster. The baseline won, and the README says so. |
 | **Calibration** | Ranking (AUC, Gini, KS) reported apart from probability quality (Brier, log loss, reliability by decile); Platt or isotonic fitted on a later slice of the training window, never on test. |
+| **Uncertainty** | Champion and challenger compared on the same test loans with a paired bootstrap (AUC, Brier, log loss), so a lead is reported with an interval rather than as a bare difference. |
 | **Explainability** | Exact additive log-odds contributions for both families: training-centred terms for the logistic regression, TreeSHAP implemented over the fitted trees for the booster, each checked for additivity at runtime and against brute-force Shapley values in tests. |
 | **Self-verifying artifact** | Manifest with data hash, windows, scores and library versions; on load the model hash, the scikit-learn version and 200 reference PDs (to 1e-9) must match, or nothing is served. |
 | **Serving** | FastAPI service: PD and up to four reason codes per applicant, a request schema tied to the feature contract, unseen categorical levels scored and logged as drift. |
 | **Container** | Non-root image with a read-only root filesystem; the model is mounted, not baked; training and serving share pinned versions; a tampered artifact makes the container exit. Checked in CI. |
 | **Drift monitoring** | Score and feature PSI on frozen reference bins with separate `missing` and `unseen` bins, plus each feature's exact share of the shift in mean log-odds. |
-| **Testing** | 255 tests on synthetic rows shaped like the real export; no download needed. Ruff, `mypy --strict`, a 3.12/3.13 matrix and a container smoke test in CI. |
+| **Testing** | 287 tests on synthetic rows shaped like the real export; no download needed. Ruff, `mypy --strict`, a 3.12/3.13 matrix and a container smoke test in CI. |
 
 ## Architecture
 
@@ -82,6 +83,10 @@ only, as deployed:
 - The regularised logistic regression beat the monotone-constrained booster
   out of time in both windows; the booster lost 0.08 AUC from train to test,
   the baseline 0.03.
+- The 2013 AUC lead is small but outside test-sample noise (+0.0027, 95%
+  paired-bootstrap interval +0.0013 to +0.0041). On Brier score and log loss
+  the two models are tied: the champion ranks slightly better, its PDs are no
+  more accurate.
 - Adding Lending Club's own grade and interest rate added +0.001 (2012) and
   +0.011 (2013) AUC to the baseline: the applicant features already recover
   most of the lender's scorecard.
@@ -195,6 +200,7 @@ src/credit_risk/models/
   calibration.py  Platt / isotonic recalibration fitted on that slice, never on test
   degenerate.py   features with no variation in a model's fitting rows, left out of that model
   metrics.py      AUC, Gini, KS (ranking); Brier, log loss, reliability bins (probabilities)
+  compare.py      paired bootstrap of two models on the same loans: differences + intervals
   explain.py      exact log-odds contributions (training-centred for LR, TreeSHAP for GBM)
   artifact.py     versioned model (either family) on disk: manifest, hash, reference-PD checks
   drift.py        PSI on bins frozen from the reference window; missing and unseen kept apart
@@ -237,10 +243,13 @@ Stated plainly, because the edges of a credit model are part of its design.
 - **Accepted loans only.** Lending Club published the loans it approved, so
   there is no reject inference and performance on the full applicant
   population is unknown. Income is largely self-reported.
-- **One development and one confirmation window.** No confidence intervals or
-  rolling-origin evaluation, so the 0.003 AUC gap between the two models is not
-  by itself evidence that one ranks better. The booster was not tuned beyond
-  early stopping.
+- **One development and one confirmation window.** The paired-bootstrap
+  intervals cover only test-sample noise: not the variance of refitting either
+  model, and not the change from one window to the next, which is larger (the
+  booster lost 0.08 AUC between its training and test windows). There is no
+  rolling-origin evaluation, so the 0.003 AUC lead is robust to which 2013
+  loans were drawn, not shown to hold in other years. The booster was not tuned
+  beyond early stopping.
 - **Only 2013 is monitored for drift.** The public file holds matured loans
   only, and later vintages lose their 60-month loans by construction, so they
   are not comparable windows.

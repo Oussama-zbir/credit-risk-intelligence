@@ -57,7 +57,39 @@ From [`model_report_confirm_2013.md`](results/model_report_confirm_2013.md):
 | gradient boosting + Platt | 0.6717 | 0.3434 | 0.2474 | 0.1254 | 0.4090 | 17.01% | 1.41% |
 
 The ranking holds on a window 2.5 times larger and one year later: AUC moves
-from 0.6781 to 0.6744. This is the run that produced the deployed artifact
+from 0.6781 to 0.6744.
+
+## Is the lead larger than noise?
+
+Each report's "Head to head" section redraws the test loans with replacement
+2,000 times, scores both models on each redraw, and keeps the difference
+(logistic regression minus calibrated booster; applicant features; 95%
+percentile interval):
+
+| window | AUC | Brier | log loss |
+| --- | --- | --- | --- |
+| 2012 development | +0.0074 (+0.0047 to +0.0101) | -0.0007 (-0.0010 to -0.0004) | -0.0020 (-0.0029 to -0.0011) |
+| 2013 confirmation | +0.0027 (+0.0013 to +0.0041) | +0.0000 (-0.0001 to +0.0002) | -0.0001 (-0.0005 to +0.0003) |
+
+- **In 2012 the champion won on every metric**, beyond test-sample noise. The
+  choice made on the development window was not a coin toss.
+- **In 2013 it still ranks better, but its probabilities are no better.** The
+  AUC interval excludes zero; the Brier and log-loss intervals straddle it. A
+  0.003 AUC gap is detectable on 134,804 loans because the models are scored
+  on the same loans: they find the same borrowers hard, so most of the noise
+  cancels in the difference. Bootstrapped on its own, each model's
+  2013 AUC interval is about 0.008 wide (0.6706-0.6785 and 0.6678-0.6760),
+  nearly three times the paired one, and the two overlap: comparing separate
+  intervals would have called this a tie.
+- **With lender pricing added, the booster's Brier score is better in 2013**
+  (-0.0002 for the booster, interval excludes zero) while the logistic
+  regression still ranks better: the two metrics can disagree, which is why
+  both are reported.
+- **What the intervals do not cover.** They hold the fitted models fixed, so
+  they say nothing about the variance of refitting, and nothing about the next
+  window; the 2012-to-2013 change in the AUC lead (0.0074 to 0.0027) is itself
+  larger than either interval's half-width. Loans are resampled
+  independently, ignoring shocks shared within an issue month. This is the run that produced the deployed artifact
 `699a62529632`; its manifest records the same test scores and the processed
 file's SHA-256.
 
@@ -162,7 +194,9 @@ python -m credit_risk.monitor artifacts/699a62529632 data/processed/loans.parque
 
 Calibration defaults (6 months, Platt) apply. Regenerated at commit `e2a1f43`
 with Python 3.12.13, numpy 2.5.3, pandas 3.0.6 and scikit-learn 1.9.1, all
-three reports were byte-identical to the original runs, and `loans.parquet` had
+three reports were byte-identical to the original runs (the head-to-head
+section was added later with the same versions, and every other line of both
+model reports was unchanged), and `loans.parquet` had
 SHA-256 `1f9059fcc210b51a56257fef1e42d49491adebba832963abde10da3ed0d07662`.
 The drift report was generated with the same versions; `monitor` refuses any
 other `loans.parquet` than the one in the artifact's manifest. Source file
@@ -171,9 +205,10 @@ with the same library versions, since it is the hash of the pickled model.
 
 ## Limitations of these results
 
-- One development window and one confirmation window: no confidence intervals
-  or repeated rolling-origin evaluation, so a 0.003 AUC difference is not by
-  itself evidence that one model ranks better.
+- One development window and one confirmation window, with no repeated
+  rolling-origin evaluation: the paired-bootstrap intervals show the 2013 lead
+  is robust to which loans were drawn, not that it holds in other years or
+  under refitting.
 - The booster was not tuned beyond early stopping; a time-ordered
   hyperparameter search might narrow the gap, though its train-to-test drop
   suggests capacity is not what it lacks.

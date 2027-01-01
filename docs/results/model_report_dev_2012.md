@@ -33,6 +33,19 @@ Requested features with no variation in the rows a model was fitted on (the boos
 | applicant + lender pricing | mort_acc | all missing | all missing |
 | applicant + lender pricing | application_type | constant 'Individual' | constant 'Individual' |
 
+## Head to head on the test window
+
+Logistic regression minus the calibrated booster on the same test loans, with a 95% paired-bootstrap interval (test loans redrawn with replacement, both models scored on each redraw). The interval covers test-sample noise only: not the variance of fitting either model, nor the change to a later window.
+
+| features | metric | logistic regression | calibrated booster | difference | 95% interval | favours |
+| --- | --- | --- | --- | --- | --- | --- |
+| applicant | AUC | 0.6781 | 0.6706 | +0.0074 | +0.0047 to +0.0101 | logistic regression |
+| applicant | Brier | 0.1284 | 0.1291 | -0.0007 | -0.0010 to -0.0004 | logistic regression |
+| applicant | log loss | 0.4167 | 0.4187 | -0.0020 | -0.0029 to -0.0011 | logistic regression |
+| applicant + lender pricing | AUC | 0.6792 | 0.6668 | +0.0124 | +0.0098 to +0.0150 | logistic regression |
+| applicant + lender pricing | Brier | 0.1283 | 0.1296 | -0.0013 | -0.0017 to -0.0010 | logistic regression |
+| applicant + lender pricing | log loss | 0.4157 | 0.4199 | -0.0042 | -0.0052 to -0.0032 | logistic regression |
+
 ## Reliability on the test window — applicant
 
 Test loans in ten equal-count bins of each model's own PD, lowest first: mean PD / observed default rate.
